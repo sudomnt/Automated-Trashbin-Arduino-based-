@@ -1,0 +1,60 @@
+#include <Servo.h>
+
+const uint8_t TRIG_PIN = 10;
+const uint8_t ECHO_PIN = 11;
+const uint8_t SERVO_PIN = 9;
+
+const int CLOSED_ANGLE = 0;
+const int OPEN_ANGLE = 90;
+const float OPEN_DISTANCE_CM = 20.0f;
+const unsigned long CLEAR_TO_CLOSE_MS = 1000;
+const unsigned long ECHO_TIMEOUT_US = 25000;
+
+Servo lidServo;
+bool lidOpen = false;
+unsigned long clearSince = 0;
+
+float measureDistanceCm() {
+  digitalWrite(TRIG_PIN, LOW);
+  delayMicroseconds(2);
+  digitalWrite(TRIG_PIN, HIGH);
+  delayMicroseconds(10);
+  digitalWrite(TRIG_PIN, LOW);
+
+  unsigned long duration = pulseIn(ECHO_PIN, HIGH, ECHO_TIMEOUT_US);
+  if (duration == 0) return -1.0f; // No valid echo.
+  return duration * 0.0343f / 2.0f;
+}
+
+void setLid(bool open) {
+  lidOpen = open;
+  lidServo.write(open ? OPEN_ANGLE : CLOSED_ANGLE);
+}
+
+void setup() {
+  pinMode(TRIG_PIN, OUTPUT);
+  pinMode(ECHO_PIN, INPUT);
+  digitalWrite(TRIG_PIN, LOW);
+
+  lidServo.attach(SERVO_PIN);
+  setLid(false);
+  delay(300);
+}
+
+void loop() {
+  float distanceCm = measureDistanceCm();
+  unsigned long now = millis();
+
+  if (distanceCm >= 0.0f && distanceCm <= OPEN_DISTANCE_CM) {
+    clearSince = 0;
+    if (!lidOpen) setLid(true);
+  } else if (lidOpen && distanceCm > OPEN_DISTANCE_CM) {
+    if (clearSince == 0) clearSince = now;
+    if (now - clearSince >= CLEAR_TO_CLOSE_MS) setLid(false);
+  } else if (distanceCm < 0.0f) {
+    // Ignore missing echoes; don't treat sensor timeout as proof the area is clear.
+    clearSince = 0;
+  }
+
+  delay(60);
+}
